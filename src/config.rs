@@ -66,42 +66,55 @@ lazy_static! {
 
     static ref UTF8_LOOKUP: [u8; 364] = {
         let mut map = [0u8; 364];
-        for i in 128..144 {
-            map[i] = 1;
-        }
-        for i in 144..160 {
-            map[i] = 9;
-        }
-        for i in 160..192 {
-            map[i] = 7;
-        }
+        //for i in 128..144 {
+            //map[i] = 1;
+        //}
+        //for i in 144..160 {
+            //map[i] = 9;
+        //}
+        //for i in 160..192 {
+            //map[i] = 7;
+        //}
+        map[128..144].fill(1);
+        map[144..160].fill(9);
+        map[160..192].fill(7);
         map[192] = 8;
         map[193] = 8;
-        for i in 194..224 {
-            map[i] = 2;
-        }
+        //for i in 194..224 {
+            //map[i] = 2;
+        //}
+        map[194..224].fill(2);
         map[224] = 10;
-        for i in 225..240 {
-            map[i] = 3;
-        }
+        //for i in 225..240 {
+            //map[i] = 3;
+        //}
+        map[225..240].fill(3);
         map[237] = 4;
         map[240] = 11;
-        for i in 241..244 {
-            map[i] = 6;
-        }
+        //for i in 241..244 {
+            //map[i] = 6;
+        //}
+        map[241..244].fill(6);
         map[244] = 5;
-        for i in 245..256 {
-            map[i] = 8;
+        //for i in 245..256 {
+            //map[i] = 8;
+        //}
+        map[245..256].fill(8);
+        //for i in 256..260 {
+            //map[i] = ((i - 256) * 12) as u8;
+        //}
+
+        for (i, item) in map[256..260].iter_mut().enumerate() {
+            *item = (i * 12) as u8;
         }
-        for i in 256..260 {
-            map[i] = ((i - 256) * 12) as u8;
-        }
+
         map[260] = 60;
         map[261] = 96;
         map[262] = 84;
-        for i in 263..364 {
-            map[i] = 12;
-        }
+        //for i in 263..364 {
+            //map[i] = 12;
+        //}
+        map[263..364].fill(12);
         map[266] = 48;
         map[267] = 72;
         map[281] = 0;
@@ -335,7 +348,7 @@ impl std::error::Error for DecoderError {}
 pub(crate) enum DecodeResult {
     EOF,
     Error(DecoderError),
-    Char(char, Vec<u8>),
+    Char(char, Vec<u8>),  // The bytes which decode to this character
 }
 
 pub(crate) struct Decoder<'a> {
@@ -978,9 +991,9 @@ impl<'a> Tokenizer<'a> {
                         fail_location = Some(self.char_location);
                     }
                     last_was_digit = false; // unless set in one of the clauses below
-                    if ((radix == 0) && (ch >= '0') && (ch <= '9'))
-                        || ((radix == 2) && (ch >= '0') && (ch <= '1'))
-                        || ((radix == 8) && (ch >= '0') && (ch <= '7'))
+                    if ((radix == 0) && ('0'..='9').contains(&ch))
+                        || ((radix == 2) && ('0'..='1').contains(&ch))
+                        || ((radix == 8) && ('0'..='7').contains(&ch))
                         || ((radix == 16) && ch.is_ascii_hexdigit())
                     {
                         append_char!(self, text, ch, end_location);
@@ -2922,7 +2935,7 @@ fn default_string_converter(s: &str, cfg: &Config) -> Option<Value> {
             let m = get_u32(&groups, 2);
             let d = get_u32(&groups, 3);
             let has_time = groups.get(5).is_some();
-            let nd = NaiveDate::from_ymd(y, m, d);
+            let nd = NaiveDate::from_ymd_opt(y, m, d).expect("Invalid date");
 
             if !has_time {
                 result = Some(Value::from(nd));
@@ -2935,7 +2948,7 @@ fn default_string_converter(s: &str, cfg: &Config) -> Option<Value> {
                     None => 0,
                     Some(v) => (v.as_str().parse::<f64>().unwrap() * 1.0e9) as u32,
                 };
-                let time = NaiveTime::from_hms_nano(h, m, s, nanos);
+                let time = NaiveTime::from_hms_nano_opt(h, m, s, nanos).expect("Invalid time");
                 let datetime = NaiveDateTime::new(nd, time);
 
                 let offsecs = if !has_offset {
@@ -2954,8 +2967,8 @@ fn default_string_converter(s: &str, cfg: &Config) -> Option<Value> {
                     };
                     sign * (os + om * 60 + oh * 3600)
                 };
-                let offset = FixedOffset::east(offsecs);
-                let dt = DateTime::<FixedOffset>::from_utc(datetime, offset);
+                let offset = FixedOffset::east_opt(offsecs).expect("Invalid offset");
+                let dt = DateTime::<FixedOffset>::from_naive_utc_and_offset(datetime, offset);
                 result = Some(Value::from(dt));
             }
         }
@@ -3081,13 +3094,13 @@ pub(crate) fn unpack_path<'a>(node: &'a ASTValue) -> Vec<PathElement<'a>> {
 
     fn visit<'a>(path: &mut Vec<PathElement<'a>>, node: &'a ASTValue) {
         match node {
-            ASTValue::TokenValue(t) => path.push(PathElement::Attribute(&t)),
+            ASTValue::TokenValue(t) => path.push(PathElement::Attribute(t)),
             ASTValue::Unary(un) => visit(path, &un.operand),
             ASTValue::Binary(bn) => {
                 visit(path, &bn.left);
                 match bn.kind {
                     TokenKind::Dot => match &*bn.right {
-                        ASTValue::TokenValue(t) => path.push(PathElement::Attribute(&t)),
+                        ASTValue::TokenValue(t) => path.push(PathElement::Attribute(t)),
                         _ => panic!("unexpected node with attribute access: {:?}", bn.right),
                     },
                     TokenKind::LeftBracket => path.push(PathElement::IndexedAccess(&bn.right)),
@@ -3255,10 +3268,10 @@ impl Config {
 
             match &t.value {
                 ScalarValue::Identifier(iv) => {
-                    key = &iv;
+                    key = iv;
                 }
                 ScalarValue::String(sv) => {
-                    key = &sv;
+                    key = sv;
                 }
                 _ => panic!("non-string key encountered"),
             }
@@ -3275,7 +3288,7 @@ impl Config {
                         ));
                     }
                     None => {
-                        seen.insert(key.to_string(), t.start.clone());
+                        seen.insert(key.to_string(), t.start);
                         result.insert(key.to_string(), make_node(InternalValue::AST(v.clone())));
                     }
                 },
@@ -3491,7 +3504,7 @@ impl Config {
                     let target: InternalValue;
 
                     if let InternalValue::AST(node) = &*ov.borrow() {
-                        target = self.evaluate(&node)?;
+                        target = self.evaluate(node)?;
                     } else {
                         target = ov.borrow().clone();
                     }
@@ -3499,7 +3512,7 @@ impl Config {
                         let source: InternalValue;
 
                         if let InternalValue::AST(node) = &*v.borrow() {
-                            source = self.evaluate(&node)?;
+                            source = self.evaluate(node)?;
                         } else {
                             source = ov.borrow().clone();
                         }
@@ -3693,7 +3706,7 @@ impl Config {
                     InternalValue::Mapping(mrhs) => {
                         let mut result = mlhs.clone();
 
-                        for (k, _) in mrhs.iter() {
+                        for k in mrhs.keys() {
                             match result.get(k) {
                                 None => {}
                                 Some(_) => {
@@ -4178,7 +4191,7 @@ impl Config {
                 },
                 ScalarValue::String(s) => {
                     if t.kind == TokenKind::BackTick {
-                        match self.convert_string(&s) {
+                        match self.convert_string(s) {
                             None => Err(ConfigError::ConversionError(s.to_string())),
                             Some(v) => Ok(InternalValue::Base(v)),
                         }
@@ -4188,9 +4201,9 @@ impl Config {
                 }
                 _ => Ok(InternalValue::Base(Value::Base(t.value.clone()))),
             },
-            ASTValue::Unary(un) => self.eval_unary(&un),
-            ASTValue::Binary(bn) => self.eval_binary(&bn),
-            ASTValue::Mapping(items) => match self.wrap_mapping(&items) {
+            ASTValue::Unary(un) => self.eval_unary(un),
+            ASTValue::Binary(bn) => self.eval_binary(bn),
+            ASTValue::Mapping(items) => match self.wrap_mapping(items) {
                 Err(e) => Err(e),
                 Ok(data) => Ok(InternalValue::Mapping(data)),
             },
@@ -4438,9 +4451,9 @@ impl Config {
                     match &*result.borrow() {
                         InternalValue::List(lv) => match slice {
                             ASTValue::Slice(loc, start, stop, step) => {
-                                let start_index = self.get_slice_index_or_step(*loc, &*start)?;
-                                let stop_index = self.get_slice_index_or_step(*loc, &*stop)?;
-                                let step_value = self.get_slice_index_or_step(*loc, &*step)?;
+                                let start_index = self.get_slice_index_or_step(*loc, start)?;
+                                let stop_index = self.get_slice_index_or_step(*loc, stop)?;
+                                let step_value = self.get_slice_index_or_step(*loc, step)?;
                                 let slice =
                                     self.get_slice(*loc, lv, start_index, stop_index, step_value)?;
 
@@ -4479,7 +4492,7 @@ impl Config {
                 result = new_result;
             }
         }
-        let r = (&*result).borrow().clone();
+        let r = (*result).borrow().clone();
         Ok(r)
     }
 
@@ -4515,7 +4528,7 @@ impl Config {
         let mut result: HashMap<String, Value> = HashMap::new();
 
         for (k, v) in map.iter() {
-            result.insert(k.to_string(), self.unwrap(&*v.borrow(), unwrap_configs)?);
+            result.insert(k.to_string(), self.unwrap(&v.borrow(), unwrap_configs)?);
         }
         Ok(result)
     }
@@ -4533,7 +4546,7 @@ impl Config {
 
     fn unwrap(&self, icv: &InternalValue, unwrap_configs: bool) -> StdResult<Value, ConfigError> {
         match icv {
-            InternalValue::AST(node) => match self.evaluate(&node) {
+            InternalValue::AST(node) => match self.evaluate(node) {
                 Err(e) => Err(e),
                 Ok(icv) => self.unwrap(&icv, unwrap_configs),
             },
@@ -4547,8 +4560,8 @@ impl Config {
                 }
                 _ => Ok(cv.clone()),
             },
-            InternalValue::List(items) => self.unwrap_list(&items, unwrap_configs),
-            InternalValue::Mapping(hm) => self.unwrap_map(&hm, unwrap_configs),
+            InternalValue::List(items) => self.unwrap_list(items, unwrap_configs),
+            InternalValue::Mapping(hm) => self.unwrap_map(hm, unwrap_configs),
         }
     }
 
@@ -4560,7 +4573,7 @@ impl Config {
         &self,
         unwrap_configs: bool,
     ) -> StdResult<HashMap<String, Value>, ConfigError> {
-        let v = self.unwrap(&*self.data.borrow(), unwrap_configs)?;
+        let v = self.unwrap(&self.data.borrow(), unwrap_configs)?;
 
         match v {
             Value::Mapping(hm) => Ok(hm),
@@ -4605,6 +4618,6 @@ impl Config {
     }
 
     pub(crate) fn convert_string(&self, s: &str) -> Option<Value> {
-        (self.string_converter.0)(s, &self)
+        (self.string_converter.0)(s, self)
     }
 }

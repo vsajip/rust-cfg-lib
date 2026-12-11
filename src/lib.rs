@@ -1697,17 +1697,17 @@ mod tests {
 
     macro_rules! make_date {
         ($y: expr, $m: expr, $d: expr) => {
-            CV!(NaiveDate::from_ymd($y, $m, $d))
+            CV!(NaiveDate::from_ymd_opt($y, $m, $d).expect("Invalid date"))
         };
     }
 
     macro_rules! make_date_time {
         ($y: expr, $mo: expr, $d: expr, $h: expr, $mn: expr, $s: expr, $ns: expr, $os: expr) => {{
-            let nd = NaiveDate::from_ymd($y, $mo, $d);
-            let nt = NaiveTime::from_hms_nano($h, $mn, $s, $ns);
+            let nd = NaiveDate::from_ymd_opt($y, $mo, $d).expect("Invalid date");
+            let nt = NaiveTime::from_hms_nano_opt($h, $mn, $s, $ns).expect("Invalid time");
             let ndt = NaiveDateTime::new(nd, nt);
-            let offset = FixedOffset::east($os);
-            let dt = DateTime::<FixedOffset>::from_utc(ndt, offset);
+            let offset = FixedOffset::east_opt($os).expect("Invalid offset");
+            let dt = DateTime::<FixedOffset>::from_naive_utc_and_offset(ndt, offset);
             CV!(dt)
         }};
     }
@@ -2029,13 +2029,13 @@ mod tests {
         assert_eq!(test.get("boolean").unwrap().as_bool(), true);
         assert_eq!(
             test.get("date").unwrap().as_date(),
-            NaiveDate::from_ymd(2019, 3, 28)
+            NaiveDate::from_ymd_opt(2019, 3, 28).expect("Invalid date")
         );
-        let nd = NaiveDate::from_ymd(2019, 3, 28);
-        let nt = NaiveTime::from_hms_nano(23, 27, 4, 0);
+        let nd = NaiveDate::from_ymd_opt(2019, 3, 28).expect("Invalid date");
+        let nt = NaiveTime::from_hms_nano_opt(23, 27, 4, 0).expect("Invalid time");
         let ndt = NaiveDateTime::new(nd, nt);
-        let offset = FixedOffset::east(0);
-        let dt = DateTime::<FixedOffset>::from_utc(ndt, offset);
+        let offset = FixedOffset::east_opt(0).expect("Invalid offset");
+        let dt = DateTime::<FixedOffset>::from_naive_utc_and_offset(ndt, offset);
         assert_eq!(test.get("no_ms_time").unwrap().as_datetime(), dt);
     }
 
